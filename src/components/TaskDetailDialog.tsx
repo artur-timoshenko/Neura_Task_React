@@ -15,7 +15,8 @@ import { useDirections } from "@/hooks/useDirections";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { Paperclip, Send, Download, ArrowUpCircle, ArrowDownCircle, AlertCircle, Flame, Folder, Calendar, Clock, Trash2, Pencil, Save, X, Timer, Upload, Video, Pause, Play, ChevronDown, RotateCcw, Copy, Check } from "lucide-react";
-import { notifyTelegramReview, notifyTelegramCorrections, notifyTelegramNewTask } from "@/lib/notifyTelegram";
+import { notifyTelegramReview, notifyTelegramCorrections, notifyTelegramNewTask, notifyTelegramOnHold } from "@/lib/notifyTelegram";
+import { holdTimerUpdates } from "@/lib/taskFields";
 import { Progress } from "@/components/ui/progress";
 import { deleteTaskFile, uploadTaskFile } from "@/lib/taskFileStorage";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -28,6 +29,8 @@ import type { Database } from "@/integrations/supabase/types";
 import { logAction } from "@/lib/actionLog";
 import { workingElapsedMs } from "@/lib/workingTime";
 import { TaskChatPanel } from "@/components/TaskChatPanel";
+import { TaskTutorialHint } from "@/components/TaskTutorialHint";
+import { useTaskTypes } from "@/hooks/useTaskTypes";
 import { User as UserIcon } from "lucide-react";
 
 type Task = Database["public"]["Tables"]["tasks"]["Row"];
@@ -82,6 +85,8 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
   const [editPriority, setEditPriority] = useState<TaskPriority>(task.priority);
   const [editStatus, setEditStatus] = useState<TaskStatus>(task.status);
   const [editDirection, setEditDirection] = useState(task.direction || "");
+  const [editTaskType, setEditTaskType] = useState(task.task_type || "");
+  const { taskTypes } = useTaskTypes();
   const [editComplexity, setEditComplexity] = useState(String((task as any).complexity || ""));
   const [editUserId, setEditUserId] = useState(task.user_id);
   const [editBuyerId, setEditBuyerId] = useState<string>((task as any).buyer_id || "");
@@ -122,6 +127,7 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
     setEditPriority(task.priority);
     setEditStatus(task.status);
     setEditDirection(task.direction || "");
+    setEditTaskType(task.task_type || "");
     setEditComplexity(String((task as any).complexity || ""));
     setEditUserId(task.user_id);
     setEditBuyerId((task as any).buyer_id || "");
@@ -465,6 +471,7 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
       priority: editPriority,
       status: editStatus,
       direction: editDirection || null,
+      task_type: editTaskType || null,
       complexity: editComplexity ? parseFloat(editComplexity) : null,
       user_id: editUserId,
       ...(isAdmin ? { buyer_id: editBuyerId || null } : {}),
@@ -485,6 +492,7 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
     }
     // If moving back from review/done, clear completed_at
     if (editStatus !== "review" && editStatus !== "done") updates.completed_at = null;
+    Object.assign(updates, holdTimerUpdates(task, editStatus));
     const { error } = await supabase.from("tasks").update(updates).eq("id", task.id);
     setSaving(false);
     if (error) {
@@ -502,12 +510,16 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
           priority: editPriority,
           status: editStatus,
           direction: editDirection || null,
+          taskType: editTaskType || null,
           complexity: editComplexity ? parseFloat(editComplexity) : null,
           assigneeId: editUserId,
         },
       });
       if (editUserId && editUserId !== task.user_id) {
         notifyTelegramNewTask({ taskId: task.id, appUrl: window.location.origin });
+      }
+      if (editStatus === "on_hold" && task.status !== "on_hold") {
+        notifyTelegramOnHold({ taskId: task.id, appUrl: window.location.origin });
       }
       if (editStatus === "corrections" && task.status !== "corrections") {
         notifyTelegramCorrections({
@@ -671,6 +683,7 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
       }
     }
     if (newStatus !== "review" && newStatus !== "done") updates.completed_at = null;
+    Object.assign(updates, holdTimerUpdates(task, newStatus));
 
     const { error } = await supabase.from("tasks").update(updates).eq("id", task.id);
     if (error) {
@@ -694,6 +707,10 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
         userName: profile?.name || user?.email || "Unknown",
         appUrl: window.location.origin,
       }).catch(console.error);
+    }
+
+    if (newStatus === "on_hold") {
+      notifyTelegramOnHold({ taskId: task.id, appUrl: window.location.origin });
     }
 
     if (newStatus === "corrections") {
@@ -739,14 +756,16 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
   return (
     <>
     <Dialog open={open} onOpenChange={(v) => { setLightbox(null); onOpenChange(v); }}>
-      <DialogContent className="max-w-4xl w-[calc(100vw-16px)] sm:w-[90vw] max-h-[90vh] overflow-y-auto overflow-x-hidden break-words p-3 sm:p-6">
+      {/* Outer box doesn't clip so the instruction tab can stick out; the inner div scrolls. */}
+      <DialogContent className="max-w-4xl w-[calc(100vw-16px)] sm:w-[90vw] max-h-[90vh] overflow-visible flex flex-col gap-0 p-0">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden break-words p-3 sm:p-6 grid gap-4">
         <DialogHeader className="pt-5 sm:pt-0 min-w-0">
           <div className="min-w-0">
             {task.task_code && <div className="text-[10px] sm:text-xs text-primary font-mono break-all leading-tight mb-1">{task.task_code}</div>}
             {editing ? (
               <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} className="text-sm sm:text-lg font-semibold" />
             ) : (
-              <DialogTitle className="text-sm sm:text-lg leading-tight break-words whitespace-normal pr-8">{task.title}</DialogTitle>
+              <DialogTitle className="text-sm sm:text-lg leading-tight break-words whitespace-normal pr-16 sm:pr-8">{task.title}</DialogTitle>
             )}
           </div>
         </DialogHeader>
@@ -784,6 +803,19 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
                     <SelectItem value="none" className="text-xs">—</SelectItem>
                     {directions.map((d) => (
                       <SelectItem key={d} value={d} className="text-xs">{d}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="col-span-2">
+                <Label className="text-xs text-muted-foreground mb-1 block">Тип задачи</Label>
+                <Select value={editTaskType || "none"} onValueChange={(v) => setEditTaskType(v === "none" ? "" : v)}>
+                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none" className="text-xs">—</SelectItem>
+                    {/* Keep a type that was removed from Settings selectable so saving doesn't wipe it. */}
+                    {[...new Set([...taskTypes.map((tt) => tt.name), ...(editTaskType ? [editTaskType] : [])])].map((n) => (
+                      <SelectItem key={n} value={n} className="text-xs">{n}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -847,6 +879,7 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
                     const labelKey =
                       s === "todo" ? "kanban.todo" :
                       s === "in_progress" ? "kanban.inProgress" :
+                      s === "on_hold" ? "kanban.onHold" :
                       s === "review" ? "kanban.review" :
                       s === "corrections" ? "kanban.corrections" : "kanban.done";
                     const disabled = s === "done" && !isAdmin;
@@ -992,6 +1025,7 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
                     setEditPriority(task.priority);
                     setEditStatus(task.status);
                     setEditDirection(task.direction || "");
+                    setEditTaskType(task.task_type || "");
                     setEditComplexity(String((task as any).complexity || ""));
                     setEditUserId(task.user_id);
                   }} className="gap-1.5">
@@ -1273,6 +1307,9 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
             </div>
           </div>
         </div>
+        </div>
+        {/* After the content so the dialog's initial auto-focus doesn't land on it. */}
+        <TaskTutorialHint taskType={task.task_type} />
       </DialogContent>
     </Dialog>
 

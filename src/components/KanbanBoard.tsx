@@ -76,6 +76,7 @@ export function KanbanBoard({ tasks, onStatusChange, userMap = {}, showAssignee,
   const columnConfig: { status: TaskStatus; label: string; dotClass: string }[] = [
     { status: "todo", label: t("kanban.todo"), dotClass: "bg-muted-foreground" },
     { status: "in_progress", label: t("kanban.inProgress"), dotClass: "bg-status-in-progress" },
+    { status: "on_hold", label: t("kanban.onHold"), dotClass: "bg-orange-500" },
     { status: "review", label: t("kanban.review"), dotClass: "bg-status-review" },
     { status: "corrections", label: t("kanban.corrections"), dotClass: "bg-accent" },
     { status: "done", label: t("kanban.done"), dotClass: "bg-status-done" },
@@ -160,7 +161,7 @@ export function KanbanBoard({ tasks, onStatusChange, userMap = {}, showAssignee,
 
 
 
-      <div className="flex flex-col lg:grid lg:grid-cols-5 gap-2 sm:gap-4 h-auto lg:h-[calc(100vh-180px)]">
+      <div className="flex flex-col lg:grid lg:grid-cols-6 gap-2 sm:gap-4 h-auto lg:h-[calc(100vh-180px)]">
         {columns.map((col) => {
           const hiddenOnMobile = col.status !== mobileColumn;
           const isOver = dragOverColumn === col.status && draggedTaskId !== null;

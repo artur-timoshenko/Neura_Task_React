@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { toast as sonnerToast } from "sonner";
 import type { Database } from "@/integrations/supabase/types";
 import { useDirections } from "@/hooks/useDirections";
+import { useTaskTypes } from "@/hooks/useTaskTypes";
 import { useImagePaste } from "@/hooks/useImagePaste";
 import { logAction } from "@/lib/actionLog";
 import { notifyTelegramNewTask } from "@/lib/notifyTelegram";
@@ -42,6 +43,8 @@ export function CreateTaskDialog({ users, onCreated, externalOpen, onExternalOpe
   const [userId, setUserId] = useState("");
   const [priority, setPriority] = useState("medium");
   const [direction, setDirection] = useState("");
+  const [taskType, setTaskType] = useState("");
+  const { taskTypes } = useTaskTypes();
   const [complexity, setComplexity] = useState("");
   const [taskCode, setTaskCode] = useState("#");
   const [board, setBoard] = useState<string>(defaultBoard);
@@ -88,6 +91,10 @@ export function CreateTaskDialog({ users, onCreated, externalOpen, onExternalOpe
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !userId) return;
+    if (taskTypes.length > 0 && !taskType) {
+      toast({ title: t("task.createError"), description: "Выберите тип задачи", variant: "destructive" });
+      return;
+    }
 
     const digits = taskCode.replace(/\D/g, "");
     if (!digits) {
@@ -119,6 +126,7 @@ export function CreateTaskDialog({ users, onCreated, externalOpen, onExternalOpe
       created_by: user?.id,
       priority: priority as any,
       direction: direction || null,
+      task_type: taskType || null,
       complexity: complexity ? parseFloat(complexity) : null,
       task_code: finalTaskCode,
       board,
@@ -143,6 +151,7 @@ export function CreateTaskDialog({ users, onCreated, externalOpen, onExternalOpe
           taskCode: finalTaskCode,
           priority,
           direction: direction || null,
+          taskType: taskType || null,
           complexity: complexity ? parseFloat(complexity) : null,
           board,
         },
@@ -183,7 +192,7 @@ export function CreateTaskDialog({ users, onCreated, externalOpen, onExternalOpe
 
     toast({ title: t("task.created") });
 
-    setTitle(""); setDescription(""); setUserId(""); setPriority("medium"); setDirection(""); setComplexity(""); setTaskCode("#"); setBoard(defaultBoard); setFiles([]); setBuyerId("");
+    setTitle(""); setDescription(""); setUserId(""); setPriority("medium"); setDirection(""); setTaskType(""); setComplexity(""); setTaskCode("#"); setBoard(defaultBoard); setFiles([]); setBuyerId("");
     setOpen(false);
     onCreated();
     setLoading(false);
@@ -220,6 +229,19 @@ export function CreateTaskDialog({ users, onCreated, externalOpen, onExternalOpe
             <Label htmlFor="task-desc">{t("task.description")}</Label>
             <RichTextEditor id="task-desc" ref={editorRef} value={description} onChange={setDescription} onPaste={handleDescPaste} placeholder={t("task.descOptional") + " (Ctrl+V для вставки изображений)"} rows={5} />
           </div>
+          {taskTypes.length > 0 && (
+            <div className="space-y-2">
+              <Label>Тип задачи</Label>
+              <Select value={taskType} onValueChange={setTaskType} required>
+                <SelectTrigger><SelectValue placeholder="Выберите тип задачи" /></SelectTrigger>
+                <SelectContent>
+                  {taskTypes.map((tt) => (
+                    <SelectItem key={tt.name} value={tt.name}>{tt.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="space-y-2">
             <Label>{t("task.board")}</Label>
             <Select value={board} onValueChange={setBoard}>

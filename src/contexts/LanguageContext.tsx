@@ -244,6 +244,7 @@ const translations = {
   // Kanban
   "kanban.todo": { ru: "К выполнению", en: "To Do" },
   "kanban.inProgress": { ru: "В работе", en: "In Progress" },
+  "kanban.onHold": { ru: "На холде", en: "On Hold" },
   "kanban.review": { ru: "На проверке", en: "QA Review" },
   "kanban.corrections": { ru: "Вносятся правки", en: "Corrections" },
   "kanban.done": { ru: "Готово", en: "Done" },

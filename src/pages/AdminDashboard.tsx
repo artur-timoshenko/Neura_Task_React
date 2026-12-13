@@ -7,14 +7,14 @@ import { KanbanBoard } from "@/components/KanbanBoard";
 import { CreateTaskDialog } from "@/components/CreateTaskDialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { notifyTelegramReview, notifyTelegramCorrections } from "@/lib/notifyTelegram";
+import { notifyTelegramReview, notifyTelegramCorrections, notifyTelegramOnHold } from "@/lib/notifyTelegram";
 import { Search, Archive, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import type { Database } from "@/integrations/supabase/types";
 import { logAction } from "@/lib/actionLog";
-import { TASK_LIST_FIELDS, archiveCutoffIso, isArchived, type BoardTask } from "@/lib/taskFields";
+import { TASK_LIST_FIELDS, archiveCutoffIso, isArchived, holdTimerUpdates, type BoardTask } from "@/lib/taskFields";
 import { createRefreshGuard, POLL_HEALTHY_MS, POLL_DEGRADED_MS } from "@/lib/refreshGuard";
 import { useProfiles, buildUserMap } from "@/hooks/useProfiles";
 
@@ -189,6 +189,7 @@ export default function AdminDashboard({ board = "motion" }: { board?: Board }) 
       }
     }
     if (status !== "review" && status !== "done") updates.completed_at = null;
+    Object.assign(updates, holdTimerUpdates(task, status));
     // Optimistic local update; realtime confirms it right after.
     setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, ...(updates as any) } : t)));
     const { error } = await supabase.from("tasks").update(updates).eq("id", taskId);
@@ -215,6 +216,10 @@ export default function AdminDashboard({ board = "motion" }: { board?: Board }) 
         userName: userMap[task.user_id] || "Unknown",
         appUrl: window.location.origin,
       }).catch(console.error);
+    }
+
+    if (status === "on_hold" && task && task.status !== "on_hold") {
+      notifyTelegramOnHold({ taskId: task.id, appUrl: window.location.origin });
     }
 
     if (status === "corrections" && task && task.status !== "corrections") {
@@ -257,6 +262,7 @@ export default function AdminDashboard({ board = "motion" }: { board?: Board }) 
   const statusLabels: Record<string, string> = {
     todo: t("kanban.todo"),
     in_progress: t("kanban.inProgress"),
+    on_hold: t("kanban.onHold"),
     review: t("kanban.review"),
     corrections: t("kanban.corrections"),
     done: t("kanban.done"),

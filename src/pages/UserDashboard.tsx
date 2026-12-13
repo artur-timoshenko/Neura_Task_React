@@ -7,12 +7,12 @@ import { KanbanBoard } from "@/components/KanbanBoard";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { notifyTelegramReview, notifyTelegramCorrections } from "@/lib/notifyTelegram";
+import { notifyTelegramReview, notifyTelegramCorrections, notifyTelegramOnHold } from "@/lib/notifyTelegram";
 import { Search, Archive, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 import type { Database } from "@/integrations/supabase/types";
 import { logAction } from "@/lib/actionLog";
-import { TASK_LIST_FIELDS, archiveCutoffIso, isArchived, type BoardTask } from "@/lib/taskFields";
+import { TASK_LIST_FIELDS, archiveCutoffIso, isArchived, holdTimerUpdates, type BoardTask } from "@/lib/taskFields";
 import { createRefreshGuard, POLL_HEALTHY_MS, POLL_DEGRADED_MS } from "@/lib/refreshGuard";
 
 type TaskStatus = Database["public"]["Enums"]["task_status"];
@@ -140,6 +140,7 @@ export default function UserDashboard({ board = "motion" }: { board?: Board }) {
       }
     }
     if (status !== "review" && status !== "done") updates.completed_at = null;
+    Object.assign(updates, holdTimerUpdates(task, status));
     setTasks((prev) => prev.map((tk) => (tk.id === taskId ? { ...tk, ...(updates as any) } : tk)));
     const { error } = await supabase.from("tasks").update(updates).eq("id", taskId);
     if (error) { fetchTasks(); return; }
@@ -165,6 +166,10 @@ export default function UserDashboard({ board = "motion" }: { board?: Board }) {
         userName: profile?.name || user?.email || "Unknown",
         appUrl: window.location.origin,
       }).catch(console.error);
+    }
+
+    if (status === "on_hold" && task && task.status !== "on_hold") {
+      notifyTelegramOnHold({ taskId: task.id, appUrl: window.location.origin });
     }
 
     if (status === "corrections" && task && task.status !== "corrections") {
@@ -199,6 +204,7 @@ export default function UserDashboard({ board = "motion" }: { board?: Board }) {
   const statusLabels: Record<string, string> = {
     todo: t("kanban.todo"),
     in_progress: t("kanban.inProgress"),
+    on_hold: t("kanban.onHold"),
     review: t("kanban.review"),
     corrections: t("kanban.corrections"),
     done: t("kanban.done"),

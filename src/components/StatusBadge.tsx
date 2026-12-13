@@ -4,9 +4,10 @@ import type { Database } from "@/integrations/supabase/types";
 
 type TaskStatus = Database["public"]["Enums"]["task_status"];
 
-const statusConfig: Record<TaskStatus, { key: "kanban.todo" | "kanban.inProgress" | "kanban.review" | "kanban.corrections" | "kanban.done"; className: string }> = {
+const statusConfig: Record<TaskStatus, { key: "kanban.todo" | "kanban.inProgress" | "kanban.onHold" | "kanban.review" | "kanban.corrections" | "kanban.done"; className: string }> = {
   todo: { key: "kanban.todo", className: "bg-status-todo/15 text-status-todo" },
   in_progress: { key: "kanban.inProgress", className: "bg-status-in-progress/15 text-status-in-progress" },
+  on_hold: { key: "kanban.onHold", className: "bg-orange-500/15 text-orange-500" },
   review: { key: "kanban.review", className: "bg-status-review/15 text-status-review" },
   corrections: { key: "kanban.corrections", className: "bg-accent/15 text-accent-foreground" },
   done: { key: "kanban.done", className: "bg-status-done/15 text-status-done" },

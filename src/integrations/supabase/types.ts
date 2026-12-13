@@ -518,6 +518,7 @@ export type Database = {
           priority: Database["public"]["Enums"]["task_priority"]
           status: Database["public"]["Enums"]["task_status"]
           task_code: string | null
+          task_type: string | null
           title: string
           updated_at: string
           user_id: string
@@ -538,6 +539,7 @@ export type Database = {
           priority?: Database["public"]["Enums"]["task_priority"]
           status?: Database["public"]["Enums"]["task_status"]
           task_code?: string | null
+          task_type?: string | null
           title: string
           updated_at?: string
           user_id: string
@@ -558,6 +560,7 @@ export type Database = {
           priority?: Database["public"]["Enums"]["task_priority"]
           status?: Database["public"]["Enums"]["task_status"]
           task_code?: string | null
+          task_type?: string | null
           title?: string
           updated_at?: string
           user_id?: string
@@ -778,7 +781,7 @@ export type Database = {
     Enums: {
       app_role: "admin" | "user" | "teamlead" | "buyer"
       task_priority: "low" | "medium" | "high" | "urgent"
-      task_status: "todo" | "in_progress" | "review" | "corrections" | "done"
+      task_status: "todo" | "in_progress" | "on_hold" | "review" | "corrections" | "done"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -908,7 +911,7 @@ export const Constants = {
     Enums: {
       app_role: ["admin", "user", "teamlead", "buyer"],
       task_priority: ["low", "medium", "high", "urgent"],
-      task_status: ["todo", "in_progress", "review", "corrections", "done"],
+      task_status: ["todo", "in_progress", "on_hold", "review", "corrections", "done"],
     },
   },
 } as const

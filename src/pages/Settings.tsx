@@ -13,6 +13,7 @@ import { Lock, ShieldCheck, Camera, Image, User, Send, UserPlus, Copy, Check, Pl
 import { useCompanyLogo } from "@/hooks/useCompanyLogo";
 import { useDirections } from "@/hooks/useDirections";
 import { DirectionsManager } from "@/components/DirectionsManager";
+import { TaskTutorialsManager } from "@/components/TaskTutorialsManager";
 import { BoardsManager } from "@/components/BoardsManager";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { logAction } from "@/lib/actionLog";
@@ -326,6 +327,8 @@ export default function Settings() {
             </Card>
 
             <DirectionsManager directions={directions} onSave={saveDirections} />
+
+            <TaskTutorialsManager />
 
             <Card>
               <CardHeader>

@@ -78,6 +78,25 @@ export async function notifyTelegramCorrections(payload: CorrectionsPayload) {
   }
 }
 
+/** Notifies admin/teamlead Telegram chats that a task was put on hold. */
+export async function notifyTelegramOnHold(payload: { taskId: string; appUrl: string }) {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return;
+    await fetch(`${API_URL}/functions/v1/notify-telegram-hold`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: PUBLIC_CLIENT_ID,
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (e) {
+    console.warn("Telegram on-hold notify failed", e);
+  }
+}
+
 /** Notifies the designer's bound Telegram group that a new task was assigned. */
 export async function notifyTelegramNewTask(payload: { taskId: string; appUrl: string }) {
   try {
