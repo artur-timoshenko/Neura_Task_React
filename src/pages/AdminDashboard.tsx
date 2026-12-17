@@ -181,12 +181,6 @@ export default function AdminDashboard({ board = "motion" }: { board?: Board }) 
     }
     if (status === "review" || status === "done") {
       if (!task?.completed_at) updates.completed_at = new Date().toISOString();
-      // If task is currently paused, close the pause window so paused time is correct
-      if ((task as any)?.paused_at) {
-        const addMs = Date.now() - new Date((task as any).paused_at).getTime();
-        updates.paused_total_ms = Number((task as any).paused_total_ms || 0) + Math.max(0, addMs);
-        updates.paused_at = null;
-      }
     }
     if (status !== "review" && status !== "done") updates.completed_at = null;
     Object.assign(updates, holdTimerUpdates(task, status));

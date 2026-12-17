@@ -16,7 +16,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { Paperclip, Send, Download, ArrowUpCircle, ArrowDownCircle, AlertCircle, Flame, Folder, Calendar, Clock, Trash2, Pencil, Save, X, Timer, Upload, Video, Pause, Play, ChevronDown, RotateCcw, Copy, Check } from "lucide-react";
 import { notifyTelegramReview, notifyTelegramCorrections, notifyTelegramNewTask, notifyTelegramOnHold } from "@/lib/notifyTelegram";
-import { holdTimerUpdates } from "@/lib/taskFields";
+import { closePause, holdTimerUpdates } from "@/lib/taskFields";
 import { Progress } from "@/components/ui/progress";
 import { deleteTaskFile, uploadTaskFile } from "@/lib/taskFileStorage";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -483,12 +483,6 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
     const movingToDone = (editStatus === "review" || editStatus === "done") && task.status !== "review" && task.status !== "done";
     if (movingToDone) {
       updates.completed_at = new Date().toISOString();
-      // Close active pause so completion time excludes the pause window
-      if ((task as any).paused_at) {
-        const addMs = Date.now() - new Date((task as any).paused_at).getTime();
-        updates.paused_total_ms = Number((task as any).paused_total_ms || 0) + Math.max(0, addMs);
-        updates.paused_at = null;
-      }
     }
     // If moving back from review/done, clear completed_at
     if (editStatus !== "review" && editStatus !== "done") updates.completed_at = null;
@@ -618,6 +612,7 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
   useEffect(() => {
     // Only tick while the timer is actually running — a paused task needs no re-renders.
     if (task.status !== "in_progress" || (task as any).paused_at) return;
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [task.status, task.id, (task as any).paused_at]);
@@ -641,10 +636,7 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
 
   const handleResumeTimer = async () => {
     if (!isAdmin || !isPaused) return;
-    const pausedAt = new Date((task as any).paused_at).getTime();
-    const addMs = Date.now() - pausedAt;
-    const newTotal = Number((task as any).paused_total_ms || 0) + Math.max(0, addMs);
-    const { error } = await supabase.from("tasks").update({ paused_at: null, paused_total_ms: newTotal } as any).eq("id", task.id);
+    const { error } = await supabase.from("tasks").update(closePause(task)).eq("id", task.id);
     if (error) { toast.error(error.message); return; }
     await logAction({ action: "timer_resumed", entityType: "task", entityId: task.id, taskId: task.id, targetUserId: task.user_id });
     toast.success(t("detail.timerResumed") || "Таймер возобновлён");
@@ -676,11 +668,6 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
     }
     if (newStatus === "review" || newStatus === "done") {
       if (!task.completed_at) updates.completed_at = new Date().toISOString();
-      if ((task as any).paused_at) {
-        const addMs = Date.now() - new Date((task as any).paused_at).getTime();
-        updates.paused_total_ms = Number((task as any).paused_total_ms || 0) + Math.max(0, addMs);
-        updates.paused_at = null;
-      }
     }
     if (newStatus !== "review" && newStatus !== "done") updates.completed_at = null;
     Object.assign(updates, holdTimerUpdates(task, newStatus));
@@ -925,8 +912,8 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
             )}
           </div>
 
-          {/* Live timer with pause/resume (admin only, while task is in progress) */}
-          {task.in_progress_at && task.status === "in_progress" && (
+          {/* Live timer, frozen while on hold; pause/resume is admin only, while task is in progress */}
+          {task.in_progress_at && (task.status === "in_progress" || (task.status === "on_hold" && isPaused)) && (
             <div className={`rounded-md border p-3 flex items-center justify-between gap-3 flex-wrap ${isPaused ? "border-muted bg-muted/30" : "border-status-in-progress/40 bg-status-in-progress/5"}`}>
               <div className="flex items-center gap-2 min-w-0">
                 <Timer className={`h-4 w-4 shrink-0 ${isPaused ? "text-muted-foreground" : "text-status-in-progress"}`} />
@@ -942,7 +929,7 @@ export function TaskDetailDialog({ task, open, onOpenChange, assigneeName, onDel
                   </span>
                 </div>
               </div>
-              {isAdmin && (
+              {isAdmin && task.status === "in_progress" && (
                 <div className="flex items-center gap-2">
                   {isPaused ? (
                     <Button size="sm" onClick={handleResumeTimer} className="gap-1.5">

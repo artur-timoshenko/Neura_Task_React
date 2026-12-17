@@ -1,4 +1,5 @@
 import type { Database } from "@/integrations/supabase/types";
+import { workingElapsedMs } from "@/lib/workingTime";
 
 type Task = Database["public"]["Tables"]["tasks"]["Row"];
 
@@ -23,22 +24,32 @@ export function archiveCutoffIso(daysAgo = 14) {
   return d.toISOString();
 }
 
+type TimerFields = Pick<Task, "in_progress_at" | "paused_at" | "paused_total_ms">;
+
+/**
+ * Closes an open pause into paused_total_ms. The timer counts working hours only, so the pause
+ * must too; time paused before the task was started is not on the timer at all.
+ */
+export function closePause(task: TimerFields, now = Date.now()): Pick<Task, "paused_at" | "paused_total_ms"> {
+  const pausedMs = task.paused_at && task.in_progress_at
+    ? workingElapsedMs(Math.max(Date.parse(task.paused_at), Date.parse(task.in_progress_at)), now)
+    : 0;
+  return { paused_at: null, paused_total_ms: Number(task.paused_total_ms || 0) + pausedMs };
+}
+
 /**
  * On Hold stops the task timer: entering it opens a pause (unless one is already open),
- * leaving it closes the pause into paused_total_ms.
+ * leaving it, or submitting/finishing a paused task, closes the pause.
  */
 export function holdTimerUpdates(
-  task: Pick<Task, "status" | "paused_at" | "paused_total_ms"> | undefined,
+  task: (Pick<Task, "status"> & TimerFields) | undefined,
   status: Task["status"],
   now = Date.now(),
 ): Partial<Pick<Task, "paused_at" | "paused_total_ms">> {
   if (!task || task.status === status) return {};
   if (status === "on_hold") return task.paused_at ? {} : { paused_at: new Date(now).toISOString() };
-  if (task.status === "on_hold" && task.paused_at) {
-    const addMs = Math.max(0, now - new Date(task.paused_at).getTime());
-    return { paused_at: null, paused_total_ms: Number(task.paused_total_ms || 0) + addMs };
-  }
-  return {};
+  const closes = task.status === "on_hold" || status === "review" || status === "done";
+  return closes && task.paused_at ? closePause(task, now) : {};
 }
 
 /** A task is archived when it is done and its reference date is older than the cutoff. */
